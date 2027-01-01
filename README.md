@@ -54,7 +54,7 @@ is returned as-is, one data point per source.
   Watch synced to it).
 - A **Google Cloud project** with the Google Health API enabled.
 - A **Cloudflare account** (the free plan is enough).
-- **Node.js 20+**.
+- **Node.js 22.19+**.
 
 ---
 
