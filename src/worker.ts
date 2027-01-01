@@ -223,4 +223,10 @@ export default new OAuthProvider<Env>({
   authorizeEndpoint: '/authorize',
   tokenEndpoint: '/token',
   clientRegistrationEndpoint: '/register',
+
+  // The library defaults (30 and 90 days) are fixed deadlines, not idle timeouts, so
+  // every connector would stop working on schedule no matter how often it is used.
+  // Access still ends when the Google authorization is revoked.
+  refreshTokenTTL: undefined,
+  clientRegistrationTTL: undefined,
 });
