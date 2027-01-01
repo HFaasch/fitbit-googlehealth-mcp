@@ -1,6 +1,8 @@
+import { AuthorizationError } from '@cloudflare/workers-oauth-provider';
 import { Hono } from 'hono';
 import { GOOGLE_AUTH_URL, GOOGLE_HEALTH_SCOPES } from '../constants';
 import { decodeEmailFromIdToken, exchangeCodeForTokens } from '../providers/google-health/oauth';
+import type { AuthRequest } from '@cloudflare/workers-oauth-provider';
 import type { Env } from '../types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -12,7 +14,28 @@ app.get('/privacy', (c) =>
 );
 
 app.get('/authorize', async (c) => {
-  const authRequest = await c.env.OAUTH_PROVIDER.parseAuthRequest(c.req.raw);
+  let authRequest: AuthRequest;
+  try {
+    authRequest = await c.env.OAUTH_PROVIDER.parseAuthRequest(c.req.raw);
+  } catch (error) {
+    if (!(error instanceof AuthorizationError)) throw error;
+    console.error(`Authorization request rejected: ${error.description}`);
+    if (error.redirectUri) {
+      // Only set once the redirect URI was validated, so it is safe to send the error back.
+      const redirect = new URL(error.redirectUri);
+      redirect.searchParams.set('error', error.code);
+      redirect.searchParams.set('error_description', error.description);
+      if (error.state) redirect.searchParams.set('state', error.state);
+      if (error.issuer) redirect.searchParams.set('iss', error.issuer);
+      return c.redirect(redirect.toString());
+    }
+    return c.text(
+      `Authorization request rejected: ${error.description}.\n\n` +
+        'If this connector worked before, its registration is no longer known to this server. ' +
+        'Remove the connector in your AI assistant and add it again.',
+      400,
+    );
+  }
 
   const stateKey = crypto.randomUUID();
   await c.env.OAUTH_KV.put(`auth_request:${stateKey}`, JSON.stringify(authRequest), {
