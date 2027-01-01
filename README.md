@@ -155,9 +155,11 @@ SpO2, HRV, weight, etc.
 - **`date` is a UTC calendar day.** If you are not in UTC, `get_sleep`/`get_heart_rate`
   for a given date cover the night that *ended* that morning. `get_sleep_range` reports the
   local end date of each night.
-- If the connector suddenly stops working with a 401, the Google refresh token was revoked
-  or expired (revoked at <https://myaccount.google.com/permissions>, or the 7-day Testing
-  expiry) — re-authorize the connector.
+- If the connector stops working with a **401**, the Google refresh token was revoked or
+  expired (revoked at <https://myaccount.google.com/permissions>, or the 7-day Testing
+  expiry) — re-authorize the connector. A **503** means Google was temporarily unreachable
+  (just retry); a **500** points at the deployment, e.g. a wrong `GOOGLE_CLIENT_SECRET`.
+  `npx wrangler tail` shows the exact Google error.
 
 ---
 

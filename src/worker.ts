@@ -15,7 +15,11 @@ import { z } from 'zod';
 import { AuthHandler } from './auth/handler';
 import { getHeartRateSummary } from './providers/google-health/heart-rate';
 import { DAILY_METRICS, getDailyMetricRange } from './providers/google-health/metrics';
-import { refreshAccessToken } from './providers/google-health/oauth';
+import {
+  GoogleReauthRequiredError,
+  GoogleUnavailableError,
+  refreshAccessToken,
+} from './providers/google-health/oauth';
 import { getSampleRange } from './providers/google-health/samples';
 import { getSleepRange, summarizeSleepPoint } from './providers/google-health/sleep';
 import type { Env, Props } from './types';
@@ -163,17 +167,39 @@ function buildServer(accessToken: string): McpServer {
   return server;
 }
 
+/** 401 makes the MCP client drop its authorization and ask the user to reconnect. */
+function reauthorizeResponse(request: Request, message: string): Response {
+  const { origin, pathname } = new URL(request.url);
+  const metadataUrl = `${origin}/.well-known/oauth-protected-resource${pathname}`;
+  return new Response(message, {
+    status: 401,
+    headers: {
+      'WWW-Authenticate': `Bearer realm="OAuth", resource_metadata="${metadataUrl}", error="invalid_token"`,
+    },
+  });
+}
+
+function refreshErrorResponse(request: Request, error: unknown): Response {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(message);
+  if (error instanceof GoogleReauthRequiredError) return reauthorizeResponse(request, message);
+  if (error instanceof GoogleUnavailableError) {
+    return new Response(message, { status: 503, headers: { 'Retry-After': '30' } });
+  }
+  return new Response(message, { status: 500 });
+}
+
 export class McpApiHandler extends WorkerEntrypoint<Env, Props> {
   async fetch(request: Request): Promise<Response> {
     if (!this.ctx.props?.googleRefreshToken) {
-      return new Response('Missing Google authorization', { status: 401 });
+      return reauthorizeResponse(request, 'Missing Google authorization');
     }
 
     let accessToken: string;
     try {
       accessToken = await refreshAccessToken(this.ctx.props.googleRefreshToken, this.env);
     } catch (error) {
-      return new Response(error instanceof Error ? error.message : String(error), { status: 401 });
+      return refreshErrorResponse(request, error);
     }
 
     const app = new Hono();
