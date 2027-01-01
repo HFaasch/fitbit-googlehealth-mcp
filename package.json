@@ -13,7 +13,7 @@
     "format": "biome format --write ."
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^0.10.3",
